@@ -1463,17 +1463,145 @@ ol {
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.btn-prime-contact:hover {
+.btn-prime-contact:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 30px rgba(0, 240, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.btn-prime-contact:hover .btn-send-icon {
+.btn-prime-contact:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.btn-prime-contact:hover:not(:disabled) .btn-send-icon {
   transform: translate(3px, -3px);
 }
 
 .btn-send-icon {
   transition: transform 0.25s ease;
+}
+
+.dispatch-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(7, 10, 18, 0.25);
+  border-top-color: #070a12;
+  animation: dispatchSpin 0.7s linear infinite;
+}
+
+@keyframes dispatchSpin {
+  to { transform: rotate(360deg); }
+}
+
+.form-honeypot {
+  position: absolute;
+  left: -9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.form-error-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  color: #fca5a5;
+  font-size: 0.82rem;
+}
+
+.btn-fallback-mail {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-fallback-mail:hover {
+  border-color: #00f0ff;
+  color: #00f0ff;
+}
+
+/* Confirmed Delivery View inside Contact Console */
+.form-sent-state {
+  padding: 42px 26px 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.sent-icon-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  box-shadow: 0 0 28px rgba(16, 185, 129, 0.22);
+}
+
+.form-sent-state h3 {
+  font-family: var(--display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.form-sent-state p {
+  max-width: 40ch;
+  color: #94a3b8;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.sent-highlight {
+  color: #00f0ff;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+}
+
+.sent-receipt {
+  width: 100%;
+  max-width: 400px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 4px 0 8px;
+  border-radius: 14px;
+  background: rgba(6, 9, 16, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
+
+.sent-receipt span {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: #64748b;
+  letter-spacing: 0.06em;
+}
+
+.sent-receipt strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  word-break: break-all;
+  margin-top: 2px;
 }
 
 .form-disclaimer {
@@ -1752,10 +1880,12 @@ ol {
     text-align: center;
   }
   .contact-email-card,
-  .contact-telemetry-card,
-  .contact-glass-card {
+  .contact-telemetry-card {
     padding-left: 14px;
     padding-right: 14px;
+  }
+  .sent-receipt {
+    grid-template-columns: 1fr;
   }
   .contact-title {
     max-width: 100%;

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import { profile } from '../data'
 import { goTo, scrollState } from '../lib/scrollState'
 import { playClick, playSuccess, playHover, playTab } from '../lib/sound'
@@ -22,9 +22,16 @@ const navLinks = [
 
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', message: '' })
+  const [honeypot, setHoneypot] = useState('')
   const [activeTopic, setActiveTopic] = useState('Full-Time Role')
+  const [status, setStatus] = useState('idle') // 'idle' | 'sending' | 'sent' | 'error'
+  const [errorMsg, setErrorMsg] = useState('')
+  const [lastSent, setLastSent] = useState(null)
   const [copied, setCopied] = useState(false)
   const [localTime, setLocalTime] = useState('')
+
+  const githubHref = profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com/abhijith'
+  const linkedinHref = profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://linkedin.com/in/abhijith'
 
   useEffect(() => {
     const updateTime = () => {
@@ -45,23 +52,121 @@ export default function Contact() {
     return () => clearInterval(timer)
   }, [])
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const set = (k) => (e) => {
+    if (status === 'error') setStatus('idle')
+    setForm((f) => ({ ...f, [k]: e.target.value }))
+  }
 
   const copyEmail = () => {
-    navigator.clipboard.writeText(profile.email)
+    navigator.clipboard?.writeText(profile.email)
     setCopied(true)
     playSuccess()
     setTimeout(() => setCopied(false), 2400)
   }
 
-  const submit = (e) => {
-    e.preventDefault()
+  const openMailtoFallback = () => {
     playClick()
     const subject = encodeURIComponent(`[${activeTopic}] Inquiry from ${form.name || 'Portfolio Visitor'}`)
     const body = encodeURIComponent(
-      `Hello Abhijith,\n\nTopic: ${activeTopic}\n\n${form.message}\n\n---\nSender: ${form.name}\nEmail: ${form.email}`
+      `Hello ${profile.name},\n\nTopic: ${activeTopic}\n\n${form.message}\n\n---\nSender: ${form.name}\nEmail: ${form.email}`
     )
     window.location.href = `mailto:${profile.email}?subject=${subject}&body=${body}`
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (status === 'sending' || honeypot) return
+
+    const cleanName = form.name.trim()
+    const cleanEmail = form.email.trim()
+    const cleanMessage = form.message.trim()
+
+    if (!cleanName || !cleanEmail || !cleanMessage) {
+      setErrorMsg('Please fill out your name, email, and message before sending.')
+      setStatus('error')
+      return
+    }
+
+    playClick()
+    setStatus('sending')
+    setErrorMsg('')
+
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 20000)
+
+    try {
+      let delivered = false
+
+      // 1. Try dedicated Vercel SMTP mailer (/api/contact) backed by your sender/dummy mail ID
+      const apiRes = await fetch('/api/contact', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: cleanName,
+          email: cleanEmail,
+          topic: activeTopic,
+          message: cleanMessage,
+          _honey: honeypot,
+        }),
+      }).catch((err) => {
+        if (err?.name === 'AbortError') throw err
+        return null
+      })
+
+      if (apiRes) {
+        if (apiRes.ok) {
+          delivered = true
+        } else if (apiRes.status !== 404 && apiRes.status !== 503) {
+          const errData = await apiRes.json().catch(() => ({}))
+          throw new Error(errData?.error || 'Mail server rejected the submission.')
+        }
+      }
+
+      // 2. Fallback to FormSubmit AJAX if /api/contact isn't running or SMTP env vars aren't set yet
+      if (!delivered) {
+        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(profile.email)}`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            name: cleanName,
+            email: cleanEmail,
+            topic: activeTopic,
+            message: cleanMessage,
+            _subject: `[Portfolio // ${activeTopic}] New message from ${cleanName}`,
+            _replyto: cleanEmail,
+            _template: 'table',
+            _captcha: 'false',
+          }),
+        })
+
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || data?.success === false || data?.success === 'false') {
+          throw new Error(data?.message || 'Unable to deliver mail right now.')
+        }
+      }
+
+      setLastSent({ name: cleanName, email: cleanEmail, topic: activeTopic })
+      setForm({ name: '', email: '', message: '' })
+      setStatus('sent')
+      playSuccess()
+    } catch (err) {
+      const msg =
+        err?.name === 'AbortError'
+          ? 'Mail service timed out. Please retry or use your mail client below.'
+          : err?.message || 'Unable to reach mail service. Please try again.'
+      setErrorMsg(msg)
+      setStatus('error')
+    } finally {
+      clearTimeout(timeoutId)
+    }
   }
 
   const scrollToTop = () => {
@@ -86,7 +191,7 @@ export default function Contact() {
             Let&apos;s build something <span className="contact-title-accent">extraordinary.</span>
           </h2>
           <p className="contact-lead">
-            Whether you are scouting an engineering lead, have a project in mind, or want to discuss modern full-stack & AI architecture — my inbox is open.
+            Whether you are scouting an engineering lead, have a project in mind, or want to discuss modern full-stack &amp; AI architecture — send a direct message straight to my inbox.
           </p>
         </div>
 
@@ -152,9 +257,9 @@ export default function Contact() {
                   <span className="telemetry-dot" />
                 </div>
                 <div className="telemetry-content">
-                  <span className="telemetry-label">LOCATION & LOCAL TIME</span>
+                  <span className="telemetry-label">LOCATION &amp; LOCAL TIME</span>
                   <span className="telemetry-value">
-                    India (IST) {localTime ? `• ${localTime}` : '• UTC+5:30'}
+                    {profile.location} (IST) {localTime ? `• ${localTime}` : '• UTC+5:30'}
                   </span>
                 </div>
               </div>
@@ -185,7 +290,7 @@ export default function Contact() {
                 </div>
                 <div className="telemetry-content">
                   <span className="telemetry-label">CURRENT AVAILABILITY</span>
-                  <span className="telemetry-value">Open to Full-Time & Select Contract Roles</span>
+                  <span className="telemetry-value">Open to Full-Time &amp; Select Contract Roles</span>
                 </div>
               </div>
             </div>
@@ -193,7 +298,7 @@ export default function Contact() {
             {/* Social Links Network Strip */}
             <div className="contact-social-grid">
               <a
-                href="https://github.com/abhijith"
+                href={githubHref}
                 target="_blank"
                 rel="noreferrer"
                 className="social-card"
@@ -209,7 +314,7 @@ export default function Contact() {
               </a>
 
               <a
-                href="https://linkedin.com/in/abhijith"
+                href={linkedinHref}
                 target="_blank"
                 rel="noreferrer"
                 className="social-card"
@@ -241,7 +346,7 @@ export default function Contact() {
             </div>
           </div>
 
-          {/* Right Column: Executive Glass Form */}
+          {/* Right Column: Executive Glass Direct-Mail Console */}
           <div className="contact-form-container">
             <div className="contact-glass-card">
               {/* Terminal-Style Card Header */}
@@ -252,106 +357,203 @@ export default function Contact() {
                   <span className="dot-green" />
                 </div>
                 <div className="form-card-protocol">
-                  <span className="protocol-text">INBOX DISPATCH // SECURE ENCRYPTION</span>
+                  <span className="protocol-text">
+                    {status === 'sent'
+                      ? 'DISPATCH CONFIRMED // SENT TO INBOX'
+                      : status === 'sending'
+                      ? 'DISPATCHING PAYLOAD...'
+                      : 'INBOX DISPATCH // DIRECT MAIL'}
+                  </span>
                 </div>
               </div>
 
-              {/* Topic / Intent Filter Pills */}
-              <div className="intent-section">
-                <span className="intent-label">SELECT INQUIRY TOPIC</span>
-                <div className="intent-pills">
-                  {topics.map((t) => {
-                    const isActive = activeTopic === t
-                    return (
-                      <button
-                        key={t}
-                        type="button"
-                        className={`intent-pill ${isActive ? 'active' : ''}`}
-                        onClick={() => {
-                          setActiveTopic(t)
-                          playTab()
-                        }}
-                      >
-                        {t}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Actual Form */}
-              <form className="contact-form-body" onSubmit={submit}>
-                <div className="form-row-dual">
-                  <div className="form-field">
-                    <label htmlFor="contact-name">
-                      <span>Your Name</span>
-                      <span className="req-star">*</span>
-                    </label>
-                    <div className="input-wrap">
-                      <input
-                        id="contact-name"
-                        required
-                        placeholder="e.g. Satya Nadella"
-                        value={form.name}
-                        onChange={set('name')}
-                        autoComplete="name"
-                      />
+              <AnimatePresence mode="wait">
+                {status === 'sent' && lastSent ? (
+                  <motion.div
+                    key="sent-view"
+                    className="form-sent-state"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12 }}
+                    transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <div className="sent-icon-ring">
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
                     </div>
-                  </div>
+                    <h3>Message Dispatched!</h3>
+                    <p>
+                      Thanks, <strong>{lastSent.name}</strong>. Your inquiry has been emailed directly to{' '}
+                      <span className="sent-highlight">{profile.email}</span>.
+                    </p>
 
-                  <div className="form-field">
-                    <label htmlFor="contact-email">
-                      <span>Work Email</span>
-                      <span className="req-star">*</span>
-                    </label>
-                    <div className="input-wrap">
-                      <input
-                        id="contact-email"
-                        required
-                        type="email"
-                        placeholder="e.g. name@company.com"
-                        value={form.email}
-                        onChange={set('email')}
-                        autoComplete="email"
-                      />
+                    <div className="sent-receipt">
+                      <div>
+                        <span>TOPIC</span>
+                        <strong>{lastSent.topic}</strong>
+                      </div>
+                      <div>
+                        <span>REPLY-TO</span>
+                        <strong>{lastSent.email}</strong>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                <div className="form-field">
-                  <label htmlFor="contact-message">
-                    <span>Project Details / Message</span>
-                    <span className="req-star">*</span>
-                  </label>
-                  <div className="input-wrap">
-                    <textarea
-                      id="contact-message"
-                      required
-                      rows="4"
-                      placeholder="Outline your timeline, goals, tech stack, or engineering inquiry..."
-                      value={form.message}
-                      onChange={set('message')}
-                    />
-                  </div>
-                </div>
+                    <button
+                      type="button"
+                      className="btn-prime-contact"
+                      onClick={() => {
+                        setStatus('idle')
+                        playClick()
+                      }}
+                    >
+                      <span>Send Another Message</span>
+                    </button>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="form-view"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    {/* Topic / Intent Filter Pills */}
+                    <div className="intent-section">
+                      <span className="intent-label">SELECT INQUIRY TOPIC</span>
+                      <div className="intent-pills">
+                        {topics.map((t) => {
+                          const isActive = activeTopic === t
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              className={`intent-pill ${isActive ? 'active' : ''}`}
+                              onClick={() => {
+                                setActiveTopic(t)
+                                playTab()
+                              }}
+                            >
+                              {t}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
 
-                <div className="form-submit-row">
-                  <button className="btn-prime-contact" type="submit">
-                    <span>Dispatch Message</span>
-                    <svg className="btn-send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="22" y1="2" x2="11" y2="13" />
-                      <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                    </svg>
-                  </button>
+                    {/* Direct-Mail Form */}
+                    <form className="contact-form-body" onSubmit={submit}>
+                      {/* Silent honeypot field to deter bots */}
+                      <input
+                        type="text"
+                        name="_honey"
+                        value={honeypot}
+                        onChange={(e) => setHoneypot(e.target.value)}
+                        tabIndex={-1}
+                        autoComplete="off"
+                        className="form-honeypot"
+                        aria-hidden="true"
+                      />
 
-                  <div className="form-disclaimer">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
-                    <span>Opens your mail app pre-filled • Direct mail dispatch</span>
-                  </div>
-                </div>
-              </form>
+                      <div className="form-row-dual">
+                        <div className="form-field">
+                          <label htmlFor="contact-name">
+                            <span>Your Name</span>
+                            <span className="req-star">*</span>
+                          </label>
+                          <div className="input-wrap">
+                            <input
+                              id="contact-name"
+                              name="name"
+                              required
+                              placeholder="e.g. Shibu"
+                              value={form.name}
+                              onChange={set('name')}
+                              autoComplete="name"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="form-field">
+                          <label htmlFor="contact-email">
+                            <span>Work Email</span>
+                            <span className="req-star">*</span>
+                          </label>
+                          <div className="input-wrap">
+                            <input
+                              id="contact-email"
+                              name="email"
+                              required
+                              type="email"
+                              placeholder="e.g. name@company.com"
+                              value={form.email}
+                              onChange={set('email')}
+                              autoComplete="email"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="form-field">
+                        <label htmlFor="contact-message">
+                          <span>Project Details / Message</span>
+                          <span className="req-star">*</span>
+                        </label>
+                        <div className="input-wrap">
+                          <textarea
+                            id="contact-message"
+                            name="message"
+                            required
+                            rows="4"
+                            placeholder="Outline your timeline, goals, tech stack, or engineering inquiry..."
+                            value={form.message}
+                            onChange={set('message')}
+                          />
+                        </div>
+                      </div>
+
+                      {status === 'error' && errorMsg && (
+                        <div className="form-error-banner" role="alert">
+                          <span>{errorMsg}</span>
+                          <button type="button" className="btn-fallback-mail" onClick={openMailtoFallback}>
+                            Open Mail App ↗
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="form-submit-row">
+                        <button
+                          className="btn-prime-contact"
+                          type="submit"
+                          disabled={status === 'sending'}
+                        >
+                          {status === 'sending' ? (
+                            <>
+                              <span className="dispatch-spinner" aria-hidden="true" />
+                              <span>Sending Mail...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Send Message</span>
+                              <svg className="btn-send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <line x1="22" y1="2" x2="11" y2="13" />
+                                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                              </svg>
+                            </>
+                          )}
+                        </button>
+
+                        <div className="form-disclaimer">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                          </svg>
+                          <span>Delivered straight to {profile.email}</span>
+                        </div>
+                      </div>
+                    </form>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </div>
@@ -406,7 +608,7 @@ export default function Contact() {
               <ul className="footer-links">
                 <li>
                   <a
-                    href="https://github.com/abhijith"
+                    href={githubHref}
                     target="_blank"
                     rel="noreferrer"
                     onMouseEnter={() => playHover()}
@@ -416,7 +618,7 @@ export default function Contact() {
                 </li>
                 <li>
                   <a
-                    href="https://linkedin.com/in/abhijith"
+                    href={linkedinHref}
                     target="_blank"
                     rel="noreferrer"
                     onMouseEnter={() => playHover()}
