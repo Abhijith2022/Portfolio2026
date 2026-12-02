@@ -14,8 +14,8 @@ export const profile = {
   location: 'India',
   resume: '/resume.pdf', // put your file at public/resume.pdf
   socials: [
-    { label: 'GitHub', href: 'https://github.com/your-username' },
-    { label: 'LinkedIn', href: 'https://linkedin.com/in/your-username' },
+    { label: 'GitHub', href: 'https://github.com/abhijith' },
+    { label: 'LinkedIn', href: 'https://linkedin.com/in/abhijith' },
     { label: 'Email', href: 'mailto:abhijithea1@gmail.com' },
   ],
 }
@@ -81,60 +81,85 @@ export const stack = [
 // SAMPLE projects. Add a screenshot by putting an image in /public and setting image: '/shot.png'.
 export const projects = [
   {
-    title: 'Storefront',
+    title: 'CM Kerala Grievance Portal',
+    category: 'Civic Tech',
+    year: '2026',
+    role: 'Full-Stack & AI Engineer',
+    metric: '14 Districts • Live Tracking',
+    description:
+      'Bilingual Citizen-to-CMO grievance redressal platform with advisory AI intake, SLA-backed department routing across 14 districts, and Reference ID tracking.',
+    architecture:
+      'React & Tailwind UI • Bilingual EN/ML Engine • Advisory AI Intake • SLA Department Routing & Audit Trail',
+    kpis: [
+      { label: 'Coverage', val: '14 Districts' },
+      { label: 'Languages', val: 'EN / മലയാളം' },
+      { label: 'Tracking', val: 'Instant Ref ID' },
+    ],
+    highlights: [
+      'Quick Track by Reference ID revealing live grievance status, assigned Kerala department, SLA standing, and action timeline.',
+      'Full English and Malayalam bilingual interface paired with accessible text-scale (A-/A/A+) and high-contrast modes.',
+      'Advisory AI complaint clarification paired with role-based audit trails and action-taken report tracking.',
+    ],
+    tags: ['React', 'AI Intake', 'Bilingual EN/ML', 'Vercel'],
+    color: '#14B8A6',
+    live: 'https://cmogrievance.vercel.app/',
+    repo: '#',
+    image: '/projects/cmogrievance.jpg',
+    demoType: 'screenshot',
+  },
+  {
+    title: 'Avadhara',
     category: 'E-commerce',
     year: '2026',
-    metric: 'Razorpay + Sub-second Search',
+    role: 'Frontend & E-Commerce Architect',
+    metric: 'Luxury Storefront • Cart UX',
     description:
-      'A full online store with product search, cart, Razorpay checkout and an admin dashboard for orders and stock.',
-    tags: ['React', 'Node.js', 'MongoDB', 'Express'],
-    color: '#F24E1E',
-    live: '#',
+      'Editorial luxury jewelry e-commerce storefront featuring curated collections, new arrivals, best sellers, live search, and seamless shopping bag flow.',
+    architecture:
+      'React Storefront • Curated Collection Catalog • Interactive Search & Account UI • Dynamic Bag State',
+    kpis: [
+      { label: 'Storefront', val: 'Collections' },
+      { label: 'Design', val: 'Editorial UI' },
+      { label: 'Hosting', val: 'Vercel Edge' },
+    ],
+    highlights: [
+      'Warm luxury editorial design spotlighting Jewelry Collection, New Arrivals, and Best Sellers with fine serif typography.',
+      'Interactive category filtering, instant product search drawer, customer account panel, and shopping cart bag state.',
+      'Clean responsive merchandising sections optimized for high-clarity product photography and smooth checkout navigation.',
+    ],
+    tags: ['React', 'E-Commerce', 'Editorial UI', 'Vercel'],
+    color: '#D4956A',
+    live: 'https://ecommerce-one-wheat-84.vercel.app/',
     repo: '#',
-    image: '',
-    demoType: 'ecommerce',
+    image: '/projects/avadhara.jpg',
+    demoType: 'screenshot',
   },
   {
-    title: 'Taskboard',
-    category: 'Productivity',
+    title: 'LandMarket India',
+    category: 'Real Estate',
     year: '2026',
-    metric: 'Real-time WebSocket Sync',
+    role: 'Full-Stack Web Developer',
+    metric: '1,500+ Verified Listings',
     description:
-      'A kanban workspace with drag-and-drop columns, live updates between teammates and per-board permissions.',
-    tags: ['React', 'Socket.io', 'MongoDB'],
-    color: '#A259FF',
-    live: '#',
+      'Property management and real estate consultant portal for verified luxury villas, residential plots, and commercial rentals across Kerala.',
+    architecture:
+      'React Property Portal • Listing Category Explorer • Post Property & Advisor Enquiry Flows • Vercel CDN',
+    kpis: [
+      { label: 'Inventory', val: '1,500+ Listings' },
+      { label: 'Heritage', val: '20+ Yrs Market' },
+      { label: 'Assurance', val: '100% Clear Title' },
+    ],
+    highlights: [
+      'Multi-category property explorer covering Plot & Villa, Commercial & Residential Rental, and Villas & Flats across Kerala.',
+      'Integrated Post Property submission workflow alongside dedicated advisor consultation and direct enquiry CTAs.',
+      'Rich emerald-and-gold executive visual system showcasing verified listings and clear title-deed trust metrics.',
+    ],
+    tags: ['React', 'Real Estate', 'Listings Portal', 'Vercel'],
+    color: '#22C55E',
+    live: 'https://ralestate-data-files-94vq.vercel.app/',
     repo: '#',
-    image: '',
-    demoType: 'kanban',
-  },
-  {
-    title: 'Notes with AI',
-    category: 'AI Tool',
-    year: '2025',
-    metric: 'Claude 3.5 Sonnet Integration',
-    description:
-      'A notes app that summarises long entries and answers questions about them using the Claude API.',
-    tags: ['React', 'Express', 'Claude API'],
-    color: '#1ABCFE',
-    live: '#',
-    repo: '#',
-    image: '',
-    demoType: 'ai',
-  },
-  {
-    title: 'Pulse Analytics',
-    category: 'Dashboard',
-    year: '2025',
-    metric: '99.9% Uptime Metrics',
-    description:
-      'A metrics dashboard with filterable charts, saved views and scheduled CSV exports.',
-    tags: ['React', 'Node.js', 'MongoDB'],
-    color: '#0ACF83',
-    live: '#',
-    repo: '#',
-    image: '',
-    demoType: 'analytics',
+    image: '/projects/landmarket.jpg',
+    demoType: 'screenshot',
   },
 ]
 

@@ -24,33 +24,50 @@ function createParticleSprite(r, g, b) {
   return c
 }
 
+// Compute exact on-screen draw box matching `.portrait-canvas` (object-fit: contain)
+function getPortraitScreenBox(canvas, w, h) {
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return null
+  const scale = Math.min(rect.width / w, rect.height / h)
+  const drawW = w * scale
+  const drawH = h * scale
+  return {
+    left: rect.left + (rect.width - drawW) / 2,
+    top: rect.top + (rect.height - drawH) / 2,
+    scale,
+    bottom: rect.bottom,
+    topEdge: rect.top,
+  }
+}
+
 export default function ParticlePortrait() {
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
   const [isHovered, setIsHovered] = useState(false)
+  const [assembled, setAssembled] = useState(false)
   const isHoveredRef = useRef(false)
   isHoveredRef.current = isHovered
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas) return undefined
 
     const W = 640
-    const H = 700
+    const H = 650
     const PH = 600
     const step = PH / ROWS
     const ox = (W - COLS * step) / 2
-    const oy = 60
-    // Keep DPR optimized for smooth 60-120fps without excessive GPU fill rate
+    const oy = 22
     const dpr = Math.min(window.devicePixelRatio || 1, 1.35)
 
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
 
     const ctx = canvas.getContext('2d', { alpha: true })
-    if (!ctx) return
+    if (!ctx) return undefined
 
-    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    const shouldPlayIntro = !still && window.scrollY < 180
 
     // 4 tonal tiers of radial gradient particle sprites in luminous cyan & electric blue
     const sprites = [
@@ -60,15 +77,46 @@ export default function ParticlePortrait() {
       createParticleSprite(245, 253, 255), // Tier 3: bright specular highlight
     ]
 
+    const vw = window.innerWidth || 1280
+    const vh = window.innerHeight || 720
+
     const raw = atob(PORTRAIT_DATA)
     const dots = []
 
     for (let i = 0; i < raw.length; i++) {
       const v = raw.charCodeAt(i) / 255
-      if (v < 0.11) continue // Skip dim background pixels for maximum efficiency
+      if (v < 0.11) continue
 
       const hx = ox + (i % COLS) * step
       const hy = oy + Math.floor(i / COLS) * step
+
+      // Scatter origin across the entire webpage viewport for initial particle creation
+      let sx = 0
+      let sy = 0
+      const stream = Math.random()
+      if (stream < 0.52) {
+        // Sweep across from the left & center hero webpage region
+        sx = -40 + Math.random() * (vw * 0.64)
+        sy = -20 + Math.random() * (vh + 40)
+      } else if (stream < 0.78) {
+        // Drift from upper & lower horizon streams
+        sx = Math.random() * (vw + 60) - 30
+        sy = Math.random() < 0.5 ? -35 + Math.random() * (vh * 0.25) : vh * 0.78 + Math.random() * (vh * 0.28)
+      } else {
+        // Orbital halo around the portrait zone
+        const ang = Math.random() * Math.PI * 2
+        const rad = 180 + Math.random() * 420
+        sx = vw * 0.72 + Math.cos(ang) * rad
+        sy = vh * 0.48 + Math.sin(ang) * rad
+      }
+
+      // Vertical bottom fade matching CSS mask on `.portrait-canvas`
+      const bottomMask = hy / H > 0.8 ? Math.max(0, 1 - (hy / H - 0.8) / 0.2) : 1
+      const fade = Math.min(1, (oy + PH - hy) / 90)
+
+      // Stagger wave slightly biased so highlight structure leads softly
+      const delay = 0.04 + (1 - v) * 0.34 + Math.random() * 0.32
+      const dur = 1.3 + Math.random() * 0.45
 
       dots.push({
         hx,
@@ -77,7 +125,17 @@ export default function ParticlePortrait() {
         y: hy,
         vx: 0,
         vy: 0,
-        pIdx: Math.floor(Math.random() * 256), // Lookup index for fast sine table
+        sx,
+        sy,
+        driftX: (Math.random() - 0.35) * 32,
+        driftY: (Math.random() - 0.5) * 28,
+        swirl: (Math.random() < 0.5 ? -1 : 1) * (45 + Math.random() * 145),
+        delay,
+        dur,
+        v,
+        fade,
+        bottomMask,
+        pIdx: Math.floor(Math.random() * 256),
         s: step * (1.08 + v * 1.15),
         a: Math.min(1, 0.12 + v * 0.9),
         c: sprites[v < 0.3 ? 0 : v < 0.55 ? 1 : v < 0.78 ? 2 : 3],
@@ -85,11 +143,49 @@ export default function ParticlePortrait() {
       })
     }
 
+    // Create full-viewport intro overlay canvas so particles fly across the whole webpage unobstructed
+    let overlayCanvas = null
+    let overlayCtx = null
+    let overlayDpr = 1
+    let introActive = shouldPlayIntro
+
+    if (introActive) {
+      overlayCanvas = document.createElement('canvas')
+      overlayCanvas.className = 'portrait-intro-overlay'
+      overlayCanvas.setAttribute('aria-hidden', 'true')
+      overlayDpr = Math.min(window.devicePixelRatio || 1, 1.25)
+      overlayCanvas.width = Math.round(vw * overlayDpr)
+      overlayCanvas.height = Math.round(vh * overlayDpr)
+      overlayCtx = overlayCanvas.getContext('2d', { alpha: true })
+
+      if (overlayCtx) {
+        canvas.style.opacity = '0'
+        document.body.appendChild(overlayCanvas)
+      } else {
+        introActive = false
+        setAssembled(true)
+      }
+    } else {
+      setAssembled(true)
+    }
+
+    const resizeOverlay = () => {
+      if (!overlayCanvas || !introActive) return
+      const w = window.innerWidth || vw
+      const h = window.innerHeight || vh
+      overlayCanvas.width = Math.round(w * overlayDpr)
+      overlayCanvas.height = Math.round(h * overlayDpr)
+    }
+    if (introActive) {
+      window.addEventListener('resize', resizeOverlay, { passive: true })
+    }
+
     const mouse = { x: -999, y: -999 }
     let frame = 0
     let isVisible = true
     let currentRepulsionRadius = 60
     let phaseTick = 0
+    let startTime = null
 
     function updateMousePos(clientX, clientY) {
       const r = canvas.getBoundingClientRect()
@@ -111,7 +207,113 @@ export default function ParticlePortrait() {
     canvas.addEventListener('pointerleave', onPointerLeave, { passive: true })
     canvas.addEventListener('pointerup', onPointerLeave, { passive: true })
 
-    function draw(now) {
+    function cleanupOverlay() {
+      window.removeEventListener('resize', resizeOverlay)
+      if (overlayCanvas && overlayCanvas.parentNode) {
+        overlayCanvas.parentNode.removeChild(overlayCanvas)
+      }
+      overlayCanvas = null
+      overlayCtx = null
+    }
+
+    function drawIntro(now) {
+      if (startTime === null) startTime = now
+      const elapsed = (now - startTime) / 1000
+      const box = getPortraitScreenBox(canvas, W, H)
+      const curVH = window.innerHeight || vh
+      const curVW = window.innerWidth || vw
+
+      // Cancel intro cleanly if user scrolled hero completely out of view
+      if (!box || box.bottom < 40 || box.topEdge > curVH) {
+        introActive = false
+        canvas.style.opacity = '1'
+        setAssembled(true)
+        cleanupOverlay()
+        drawLocal(now)
+        return
+      }
+
+      phaseTick = Math.floor((now / 1000) * 40) & 255
+      overlayCtx.setTransform(overlayDpr, 0, 0, overlayDpr, 0, 0)
+      overlayCtx.clearRect(0, 0, curVW, curVH)
+      overlayCtx.globalCompositeOperation = 'lighter'
+
+      let settledCount = 0
+
+      for (let j = 0; j < dots.length; j++) {
+        const d = dots[j]
+        const tx = box.left + d.hx * box.scale
+        const ty = box.top + d.hy * box.scale
+        const rawT = (elapsed - d.delay) / d.dur
+        const wob = SINE_TABLE[(phaseTick + d.pIdx) & 255]
+
+        let curX
+        let curY
+        let sizeScale = 1
+        let alphaMult = 1
+        let spriteImg = d.c
+
+        if (rawT <= 0) {
+          // Gentle pre-convergence stardust drift across the webpage
+          curX = d.sx + d.driftX * elapsed
+          curY = d.sy + d.driftY * elapsed
+          const birth = Math.min(1, elapsed / 0.25)
+          alphaMult = birth * (0.42 + 0.18 * wob)
+          sizeScale = 1.15
+          if (d.v > 0.55) spriteImg = sprites[2]
+        } else if (rawT >= 1) {
+          settledCount++
+          curX = tx + wob * 0.35 * box.scale
+          curY = ty
+          alphaMult = d.fade * d.bottomMask * (0.88 + 0.12 * wob)
+        } else {
+          // Smooth curved vortex convergence toward final portrait coordinates
+          const startX = d.sx + d.driftX * d.delay
+          const startY = d.sy + d.driftY * d.delay
+          const dx = tx - startX
+          const dy = ty - startY
+          const dist = Math.hypot(dx, dy) || 1
+          const perpX = -dy / dist
+          const perpY = dx / dist
+
+          // Quintic-quartic ease-out for magnetic lock-in
+          const inv = 1 - rawT
+          const ease = 1 - inv * inv * inv * inv
+          const arc = Math.sin(ease * Math.PI) * d.swirl
+
+          curX = startX + dx * ease + perpX * arc
+          curY = startY + dy * ease + perpY * arc
+
+          // Subtle mid-flight flare + smooth bottom mask blend near landing
+          const flightPeak = Math.sin(rawT * Math.PI)
+          sizeScale = 1 + flightPeak * 0.45
+          const landingBlend = rawT > 0.72 ? (rawT - 0.72) / 0.28 : 0
+          const targetAlpha = d.fade * d.bottomMask * (0.88 + 0.12 * wob)
+          alphaMult = (0.55 + flightPeak * 0.45) * (1 - landingBlend) + targetAlpha * landingBlend
+
+          if (flightPeak > 0.45 && d.v > 0.45) spriteImg = sprites[2]
+        }
+
+        const drawSize = d.s * box.scale * sizeScale
+        const finalAlpha = Math.max(0, Math.min(1, d.a * alphaMult))
+        overlayCtx.globalAlpha = finalAlpha
+        overlayCtx.drawImage(spriteImg, curX - drawSize / 2, curY - drawSize / 2, drawSize, drawSize)
+      }
+
+      overlayCtx.globalAlpha = 1
+      overlayCtx.globalCompositeOperation = 'source-over'
+
+      // Hand off seamlessly to interactive portrait canvas the moment all particles converge
+      if (settledCount === dots.length) {
+        introActive = false
+        drawLocal(now)
+        canvas.style.opacity = '1'
+        setAssembled(true)
+        cleanupOverlay()
+      }
+    }
+
+    function drawLocal(now) {
       const t = now / 1000
       phaseTick = Math.floor(t * 40) & 255
 
@@ -152,7 +354,6 @@ export default function ParticlePortrait() {
             d.x += d.vx
             d.y += d.vy
 
-            // Mark as settled once it returns to equilibrium
             if (
               !hasMouse &&
               Math.abs(d.vx) < 0.008 &&
@@ -170,8 +371,7 @@ export default function ParticlePortrait() {
         }
 
         const wob = still ? 0 : SINE_TABLE[(phaseTick + d.pIdx) & 255]
-        const fade = Math.min(1, (oy + PH - d.hy) / 90)
-        const alpha = Math.min(1, (d.a + prox * 0.4) * fade * (0.88 + 0.12 * wob))
+        const alpha = Math.min(1, (d.a + prox * 0.4) * d.fade * (0.88 + 0.12 * wob))
         const size = d.s * (1 + prox * 0.35)
 
         ctx.globalAlpha = Math.max(0, alpha)
@@ -208,12 +408,15 @@ export default function ParticlePortrait() {
 
     function loop(now) {
       if (isVisible) {
-        draw(now)
+        if (introActive) {
+          drawIntro(now)
+        } else {
+          drawLocal(now)
+        }
         frame = requestAnimationFrame(loop)
       }
     }
 
-    // IntersectionObserver: cancel animation loop completely when scrolled out of view!
     const watcher = window.IntersectionObserver
       ? new IntersectionObserver(
           ([entry]) => {
@@ -233,7 +436,7 @@ export default function ParticlePortrait() {
     if (watcher) watcher.observe(canvas)
 
     if (still) {
-      draw(0)
+      drawLocal(0)
     } else {
       frame = requestAnimationFrame(loop)
     }
@@ -244,13 +447,14 @@ export default function ParticlePortrait() {
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerleave', onPointerLeave)
       canvas.removeEventListener('pointerup', onPointerLeave)
+      cleanupOverlay()
     }
   }, [])
 
   return (
     <div
       ref={containerRef}
-      className={`hero-portrait-card ${isHovered ? 'has-hover' : ''}`}
+      className={`hero-portrait-card ${isHovered ? 'has-hover' : ''} ${assembled ? 'is-assembled' : 'is-assembling'}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
