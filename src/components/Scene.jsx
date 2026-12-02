@@ -2,10 +2,7 @@ import { useEffect, useRef, Component } from 'react'
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
-import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js'
-import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js'
 import { scrollState } from '../lib/scrollState'
 
 // ─────────────────────────────────────────────────────────────
@@ -62,13 +59,16 @@ function StarfieldCanvas() {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+    // Renderer (high performance, capped DPR, no unused shadow passes)
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      alpha: true,
+      powerPreference: 'high-performance',
+    })
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25)
     renderer.setPixelRatio(dpr)
     renderer.setSize(window.innerWidth, window.innerHeight, false)
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.VSMShadowMap
 
     // Scene & Fog
     const scene = new THREE.Scene()
@@ -186,32 +186,19 @@ function StarfieldCanvas() {
     group.add(points)
     scene.add(group)
 
-    // Composers
+    // Single streamlined composer (eliminates ~24 empty offscreen bloom passes per frame)
     const renderScene = new RenderPass(scene, camera)
-
-    // Torus Composer
-    const torusComposer = new EffectComposer(renderer)
-    torusComposer.renderToScreen = false
-    torusComposer.addPass(renderScene)
-    torusComposer.addPass(new ShaderPass(GammaCorrectionShader))
-    torusComposer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.15, 0.2, 0))
-    torusComposer.addPass(new ShaderPass(CopyShader))
-
-    // Bloom Composer
-    const bloomComposer = new EffectComposer(renderer)
-    bloomComposer.renderToScreen = false
-    bloomComposer.addPass(renderScene)
-    bloomComposer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.25, 0.45, 0))
-    bloomComposer.addPass(new ShaderPass(GammaCorrectionShader))
+    const emptyTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1)
+    emptyTex.needsUpdate = true
 
     // Final Pass Shader
     const FinalPassShader = {
       uniforms: {
         iTime:        { value: 0 },
         tDiffuse:     { value: null },
-        torusTexture: { value: null },
-        bloomTexture: { value: null },
-        haloTexture:  { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) },
+        torusTexture: { value: emptyTex },
+        bloomTexture: { value: emptyTex },
+        haloTexture:  { value: emptyTex },
         uBg:       { value: hexToVec3(CONFIG.bgColor) },
         uFlameA:   { value: hexToVec3(CONFIG.flameColor) },
         uFlameB:   { value: hexToVec3(CONFIG.flameColor2) },
@@ -243,9 +230,6 @@ function StarfieldCanvas() {
     }
 
     const finalPass = new ShaderPass(FinalPassShader)
-    finalPass.uniforms.bloomTexture.value = bloomComposer.renderTarget1.texture
-    finalPass.uniforms.torusTexture.value = torusComposer.renderTarget1.texture
-
     const finalComposer = new EffectComposer(renderer)
     finalComposer.addPass(renderScene)
     finalComposer.addPass(finalPass)
@@ -305,16 +289,12 @@ function StarfieldCanvas() {
     const onResize = () => {
       const w = window.innerWidth
       const h = window.innerHeight
-      const curDpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      const curDpr = Math.min(window.devicePixelRatio || 1, 1.25)
       renderer.setPixelRatio(curDpr)
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
 
-      torusComposer.setPixelRatio(curDpr)
-      torusComposer.setSize(w, h)
-      bloomComposer.setPixelRatio(curDpr)
-      bloomComposer.setSize(w, h)
       finalComposer.setPixelRatio(curDpr)
       finalComposer.setSize(w, h)
       onScroll()
@@ -322,10 +302,19 @@ function StarfieldCanvas() {
     window.addEventListener('resize', onResize)
     onResize()
 
+    // Pause rendering when browser tab is hidden
+    let paused = document.hidden
+    const onVisibility = () => {
+      paused = document.hidden
+      if (!paused) t0 = performance.now() / 1000
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
     // Main Render Loop
     let animId
     function animate() {
       animId = requestAnimationFrame(animate)
+      if (paused) return
 
       const t = performance.now() / 1000
       const dt = Math.min(0.05, t - t0)
@@ -362,14 +351,6 @@ function StarfieldCanvas() {
 
       group.rotation.z += dt * (CONFIG.spin + scrollCurrent * CONFIG.scrollSpin)
 
-      // Keep finalPass textures synced with active composer buffers
-      finalPass.uniforms.bloomTexture.value = bloomComposer.readBuffer.texture || bloomComposer.renderTarget1.texture
-      finalPass.uniforms.torusTexture.value = torusComposer.readBuffer.texture || torusComposer.renderTarget1.texture
-
-      camera.layers.set(LAYERS.TORUS_SCENE)
-      torusComposer.render()
-      camera.layers.set(LAYERS.BLOOM_SCENE)
-      bloomComposer.render()
       camera.layers.set(LAYERS.ENTIRE_SCENE)
       finalComposer.render()
     }
@@ -377,15 +358,15 @@ function StarfieldCanvas() {
 
     return () => {
       cancelAnimationFrame(animId)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseout', onMouseOut)
+      emptyTex.dispose()
       renderer.dispose()
       geometry.dispose()
       material.dispose()
-      torusComposer.dispose()
-      bloomComposer.dispose()
       finalComposer.dispose()
     }
   }, [])

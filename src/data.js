@@ -6,7 +6,7 @@
 export const profile = {
   name: 'Abhijith', // shown large in the hero
   cursorName: 'You', // label on the Figma-style cursor
-  role: 'AI Full-Stack Developer',
+  role: 'Full-Stack Developer',
   headline:
     'Building high-performance web applications with React, Next.js, Node.js, and MongoDB — powered by modern AI workflows.',
   status: 'Available for new projects & full-time roles',
@@ -14,9 +14,9 @@ export const profile = {
   location: 'India',
   resume: '/resume.pdf', // put your file at public/resume.pdf
   socials: [
-    { label: 'GitHub', href: 'https://github.com/abhijith' },
-    { label: 'LinkedIn', href: 'https://linkedin.com/in/abhijith' },
-    { label: 'Email', href: 'mailto:abhijithea1@gmail.com' },
+    { label: 'GitHub', href: 'https://github.com/Abhijith2022' },
+    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/abhijithea1/' },
+    { label: 'Email', href: '#contact-mailer' },
   ],
 }
 

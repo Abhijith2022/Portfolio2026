@@ -1,6 +1,7 @@
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { profile } from '../data'
-import { goTo } from '../lib/scrollState'
+import { goTo, openMailSystem } from '../lib/scrollState'
+import { playClick } from '../lib/sound'
 import ParticlePortrait from './ParticlePortrait'
 
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } } }
@@ -86,7 +87,7 @@ export default function Hero() {
               <div className="social-buttons">
                 <a
                   className="social-btn"
-                  href={profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com'}
+                  href={profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com/Abhijith2022'}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="GitHub Profile"
@@ -99,7 +100,7 @@ export default function Hero() {
 
                 <a
                   className="social-btn"
-                  href={profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://linkedin.com'}
+                  href={profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://www.linkedin.com/in/abhijithea1/'}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="LinkedIn Profile"
@@ -112,9 +113,14 @@ export default function Hero() {
 
                 <a
                   className="social-btn"
-                  href={profile.email ? `mailto:${profile.email}` : 'mailto:abhijithea1@gmail.com'}
-                  aria-label="Send Email"
-                  title="Email"
+                  href="#contact-mailer"
+                  aria-label="Send Direct Mail"
+                  title="Send Mail Directly"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    playClick()
+                    openMailSystem()
+                  }}
                 >
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="2" y="4" width="20" height="16" rx="2" />

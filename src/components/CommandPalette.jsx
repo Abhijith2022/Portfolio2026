@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { goTo } from '../lib/scrollState'
+import { goTo, openMailSystem } from '../lib/scrollState'
 import { profile } from '../data'
 import { playClick, playHover, playSuccess, toggleSound, isSoundEnabled } from '../lib/sound'
 
@@ -67,11 +67,11 @@ export default function CommandPalette({ isOpen, onClose }) {
     {
       id: 'contact',
       category: 'Navigation',
-      label: 'Get in Touch / Contact Abhijith',
+      label: 'Send Direct Mail / Contact Abhijith',
       shortcut: 'C',
       icon: '✉️',
       action: () => {
-        goTo('#contact')
+        openMailSystem()
         onClose()
       },
     },
@@ -121,7 +121,8 @@ export default function CommandPalette({ isOpen, onClose }) {
       shortcut: '↗',
       icon: '🐙',
       action: () => {
-        window.open('https://github.com/abhijith', '_blank')
+        const href = profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com/Abhijith2022'
+        window.open(href, '_blank', 'noopener,noreferrer')
         onClose()
       },
     },
@@ -132,7 +133,8 @@ export default function CommandPalette({ isOpen, onClose }) {
       shortcut: '↗',
       icon: '💼',
       action: () => {
-        window.open('https://linkedin.com/in/abhijith', '_blank')
+        const href = profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://www.linkedin.com/in/abhijithea1/'
+        window.open(href, '_blank', 'noopener,noreferrer')
         onClose()
       },
     },

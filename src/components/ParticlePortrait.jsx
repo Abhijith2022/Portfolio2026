@@ -58,7 +58,7 @@ export default function ParticlePortrait() {
     const step = PH / ROWS
     const ox = (W - COLS * step) / 2
     const oy = 22
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.35)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25)
 
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
@@ -142,6 +142,24 @@ export default function ParticlePortrait() {
         settled: true,
       })
     }
+
+    // Pre-render the settled portrait once so idle/scrolling blits in 1 draw instead of ~8,000 sprites
+    const idleCanvas = document.createElement('canvas')
+    idleCanvas.width = canvas.width
+    idleCanvas.height = canvas.height
+    const idleCtx = idleCanvas.getContext('2d', { alpha: true })
+    if (idleCtx) {
+      idleCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      idleCtx.globalCompositeOperation = 'lighter'
+      for (let j = 0; j < dots.length; j++) {
+        const d = dots[j]
+        idleCtx.globalAlpha = Math.max(0, Math.min(1, d.a * d.fade * 0.92))
+        idleCtx.drawImage(d.c, d.hx - d.s / 2, d.hy - d.s / 2, d.s, d.s)
+      }
+      idleCtx.globalAlpha = 1
+      idleCtx.globalCompositeOperation = 'source-over'
+    }
+    let isAllSettled = true
 
     // Create full-viewport intro overlay canvas so particles fly across the whole webpage unobstructed
     let overlayCanvas = null
@@ -322,12 +340,35 @@ export default function ParticlePortrait() {
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, W, H)
-      ctx.globalCompositeOperation = 'lighter'
 
       const R = currentRepulsionRadius
       const R2 = R * R
       const hasMouse = mouse.x > -100
 
+      if (isAllSettled && !hasMouse && !still && idleCtx) {
+        ctx.drawImage(idleCanvas, 0, 0, W, H)
+        ctx.globalCompositeOperation = 'lighter'
+        for (let k = 0; k < 8; k++) {
+          const ang = k * 2.4 + t * 0.05
+          const rad = 200 + ((k * 37) % 100)
+          const size = 3 + (k % 3) * 2
+          ctx.globalAlpha = 0.15 + 0.2 * Math.abs(SINE_TABLE[(phaseTick + k * 30) & 255])
+          ctx.drawImage(
+            sprites[1 + (k % 3)],
+            W / 2 + Math.cos(ang) * rad - size / 2,
+            H / 2 + Math.sin(ang) * rad * 1.05 - size / 2,
+            size,
+            size,
+          )
+        }
+        ctx.globalAlpha = 1
+        ctx.globalCompositeOperation = 'source-over'
+        return
+      }
+
+      ctx.globalCompositeOperation = 'lighter'
+
+      let anyUnsettled = false
       for (let j = 0; j < dots.length; j++) {
         const d = dots[j]
         let prox = 0
@@ -349,6 +390,7 @@ export default function ParticlePortrait() {
           }
 
           if (!d.settled) {
+            anyUnsettled = true
             d.vx = (d.vx + (d.hx - d.x) * 0.035) * 0.82
             d.vy = (d.vy + (d.hy - d.y) * 0.035) * 0.82
             d.x += d.vx
@@ -385,6 +427,8 @@ export default function ParticlePortrait() {
         }
       }
 
+      isAllSettled = !hasMouse && !anyUnsettled
+
       // Lightweight ambient cosmic stars (8 points)
       if (!still) {
         for (let k = 0; k < 8; k++) {
@@ -417,23 +461,30 @@ export default function ParticlePortrait() {
       }
     }
 
+    let inView = true
+    const updateVisibility = () => {
+      const next = inView && !document.hidden
+      if (next && !isVisible) {
+        isVisible = true
+        frame = requestAnimationFrame(loop)
+      } else if (!next && isVisible) {
+        isVisible = false
+        cancelAnimationFrame(frame)
+      }
+    }
+
     const watcher = window.IntersectionObserver
       ? new IntersectionObserver(
           ([entry]) => {
-            const visible = entry?.isIntersecting ?? true
-            if (visible && !isVisible) {
-              isVisible = true
-              frame = requestAnimationFrame(loop)
-            } else if (!visible && isVisible) {
-              isVisible = false
-              cancelAnimationFrame(frame)
-            }
+            inView = entry?.isIntersecting ?? true
+            updateVisibility()
           },
           { threshold: 0.05 }
         )
       : null
 
     if (watcher) watcher.observe(canvas)
+    document.addEventListener('visibilitychange', updateVisibility)
 
     if (still) {
       drawLocal(0)
@@ -444,6 +495,7 @@ export default function ParticlePortrait() {
     return () => {
       cancelAnimationFrame(frame)
       if (watcher) watcher.disconnect()
+      document.removeEventListener('visibilitychange', updateVisibility)
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerleave', onPointerLeave)
       canvas.removeEventListener('pointerup', onPointerLeave)

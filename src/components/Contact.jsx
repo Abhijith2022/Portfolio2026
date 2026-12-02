@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { profile } from '../data'
-import { goTo, scrollState } from '../lib/scrollState'
+import { goTo, openMailSystem, scrollState } from '../lib/scrollState'
 import { playClick, playSuccess, playHover, playTab } from '../lib/sound'
 
 const topics = [
@@ -28,10 +28,27 @@ export default function Contact() {
   const [errorMsg, setErrorMsg] = useState('')
   const [lastSent, setLastSent] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [highlighted, setHighlighted] = useState(false)
   const [localTime, setLocalTime] = useState('')
 
-  const githubHref = profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com/abhijith'
-  const linkedinHref = profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://linkedin.com/in/abhijith'
+  const githubHref = profile.socials?.find((s) => s.label === 'GitHub')?.href || 'https://github.com/Abhijith2022'
+  const linkedinHref = profile.socials?.find((s) => s.label === 'LinkedIn')?.href || 'https://www.linkedin.com/in/abhijithea1/'
+
+  useEffect(() => {
+    let timer
+    const onOpenMail = () => {
+      setStatus((prev) => (prev === 'sending' ? prev : 'idle'))
+      setErrorMsg('')
+      setHighlighted(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setHighlighted(false), 1400)
+    }
+    window.addEventListener('open-mail-system', onOpenMail)
+    return () => {
+      window.removeEventListener('open-mail-system', onOpenMail)
+      clearTimeout(timer)
+    }
+  }, [])
 
   useEffect(() => {
     const updateTime = () => {
@@ -205,7 +222,15 @@ export default function Contact() {
                 <span className="email-status-indicator" />
                 <span className="email-card-label">PRIMARY INBOX</span>
               </div>
-              <a className="email-address-link" href={`mailto:${profile.email}`}>
+              <a
+                className="email-address-link"
+                href="#contact-mailer"
+                onClick={(e) => {
+                  e.preventDefault()
+                  playClick()
+                  openMailSystem()
+                }}
+              >
                 {profile.email}
               </a>
               <div className="email-actions">
@@ -234,18 +259,22 @@ export default function Contact() {
                   )}
                 </button>
 
-                <a
-                  href={`mailto:${profile.email}`}
+                <button
+                  type="button"
                   className="btn-email-action"
+                  onClick={() => {
+                    playClick()
+                    openMailSystem()
+                  }}
                   onMouseEnter={() => playHover()}
-                  title="Open mail application"
+                  title="Send a direct message right here"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="7" y1="17" x2="17" y2="7" />
-                    <polyline points="7 7 17 7 17 17" />
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
                   </svg>
-                  <span>Compose Mail</span>
-                </a>
+                  <span>Write Message →</span>
+                </button>
               </div>
             </div>
 
@@ -330,8 +359,13 @@ export default function Contact() {
               </a>
 
               <a
-                href={`mailto:${profile.email}`}
+                href="#contact-mailer"
                 className="social-card"
+                onClick={(e) => {
+                  e.preventDefault()
+                  playClick()
+                  openMailSystem()
+                }}
                 onMouseEnter={() => playHover()}
               >
                 <div className="social-card-left">
@@ -341,14 +375,14 @@ export default function Contact() {
                   </svg>
                   <span>Email</span>
                 </div>
-                <span className="social-arrow">↗</span>
+                <span className="social-arrow">→</span>
               </a>
             </div>
           </div>
 
           {/* Right Column: Executive Glass Direct-Mail Console */}
-          <div className="contact-form-container">
-            <div className="contact-glass-card">
+          <div id="contact-mailer" className="contact-form-container">
+            <div className={`contact-glass-card ${highlighted ? 'is-highlighted' : ''}`}>
               {/* Terminal-Style Card Header */}
               <div className="form-card-topbar">
                 <div className="form-card-dots">
@@ -628,10 +662,15 @@ export default function Contact() {
                 </li>
                 <li>
                   <a
-                    href={`mailto:${profile.email}`}
+                    href="#contact-mailer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      playClick()
+                      openMailSystem()
+                    }}
                     onMouseEnter={() => playHover()}
                   >
-                    Direct Email ↗
+                    Direct Email →
                   </a>
                 </li>
                 <li>
